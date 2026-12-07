@@ -279,6 +279,12 @@ footer{padding:2.25rem 0 calc(5.5rem + env(safe-area-inset-bottom,0px));font-siz
 @media (hover:hover){.day:hover:not(:disabled) .n{background:rgba(242,179,61,.35);scale:1.08}.day.sel-start:hover .n,.day.sel-end:hover .n{background:var(--marigold)}}
 .day:disabled{opacity:.25;cursor:default}
 .day.today .n{box-shadow:inset 0 0 0 1.5px var(--marigold)}
+.day.booked{opacity:1;cursor:not-allowed}
+.day.booked .n{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1.5px;background:repeating-linear-gradient(135deg,rgba(19,33,29,.07) 0 4px,transparent 4px 8px)}
+.cal-booked{display:flex;align-items:center;gap:.5rem;margin:.35rem 0 0;font-size:.85rem;font-weight:600;color:var(--muted)}
+.cal-booked[hidden]{display:none}
+.cal-booked i{flex:none;width:18px;height:18px;border-radius:999px;background:repeating-linear-gradient(135deg,rgba(19,33,29,.18) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px rgba(19,33,29,.15)}
+.wizard .cal-sel.warn{color:#b4462f}
 .day.in-range::before,.day.preview::before{background:rgba(242,179,61,.22)}
 .day.preview::before{background:rgba(242,179,61,.12)}
 .day.sel-start.ranged::before,.day.sel-start.previewing::before{left:50%;background:rgba(242,179,61,.22)}
@@ -1204,6 +1210,7 @@ body{overflow-x:clip}
             <p class="cal-sel" id="calSel" aria-live="polite"></p>
             <button type="button" class="cal-clear" id="calClear" hidden>Clear</button>
           </div>
+          <p class="cal-booked" id="calBooked" hidden><i aria-hidden="true"></i><span></span></p>
           </section>
           <section class="wz-step" data-step="2" hidden>
             <h3 class="wz-q">Where are you staying?</h3>
@@ -1683,6 +1690,16 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const firstMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   const maxMonth = new Date(today.getFullYear(), today.getMonth() + 12, 1);
+
+  /* Days I'm already booked with other guests. Add or remove ranges here: ["first day", "last day"] */
+  const BOOKED = [
+    ["2026-12-18", "2026-12-21"],
+  ];
+  const ymd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const BOOKED_RANGES = BOOKED.map(([a, b]) => [ymd(a), ymd(b || a)]).filter(([, b]) => b >= today);
+  const isBooked = (d) => BOOKED_RANGES.some(([a, b]) => d >= a && d <= b);
+  const clash = (a, b) => BOOKED_RANGES.find(([x, y]) => x <= b && y >= a);
+  let warn = "";
   let view = new Date(firstMonth), start = null, end = null, mode = "start", hover = null, justPicked = null, guests = 2;
   const areas = new Set();
 
@@ -1780,7 +1797,10 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
       if (!start) { const t = new Date(today); t.setDate(t.getDate() + 1); start = t; view = new Date(t.getFullYear(), t.getMonth(), 1); }
       if (len === 1) end = null;
       else { const e = new Date(start); e.setDate(e.getDate() + len - 1); end = e; }
-      mode = "start"; justPicked = null;
+      warn = "";
+      const r = end && clash(start, end);
+      if (r) { warn = clashMsg(r); end = null; longer = false; }
+      mode = r ? "end" : "start"; justPicked = null;
       render(); update();
     });
     lenBox.appendChild(c);
@@ -1825,6 +1845,7 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
       b.innerHTML = '<span class="n"></span>'; b.firstChild.textContent = d;
       b.setAttribute("aria-label", fmt(date));
       if (date < today) b.disabled = true;
+      else if (isBooked(date)) { b.disabled = true; b.classList.add("booked"); b.setAttribute("aria-label", fmt(date) + ", already booked"); }
       if (same(date, today)) b.classList.add("today");
       if (same(date, justPicked)) b.classList.add("just");
       const col = (lead + d - 1) % 7;
@@ -1841,7 +1862,7 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
 
   /* Repaint selection classes without rebuilding the month */
   function paint() {
-    const tentative = mode === "end" && start && !end && hover && hover > start ? hover : null;
+    const tentative = mode === "end" && start && !end && hover && hover > start && !clash(start, hover) ? hover : null;
     daysEl.querySelectorAll(".day").forEach((b) => {
       const t = +b.dataset.t, date = new Date(t);
       const isS = same(date, start), isE = same(date, end);
@@ -1856,8 +1877,17 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
     });
   }
 
+  const rangeTxt = ([a, b]) => same(a, b) ? fmtShort(a)
+    : a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${b.toLocaleDateString("en-AU", { month: "short" })}`
+    : `${fmtShort(a)} – ${fmtShort(b)}`;
+  const clashMsg = (r) => `I’m booked ${rangeTxt(r)}. Pick dates either side, or message me and we’ll work it out.`;
+
   function pick(date) {
-    longer = false; unsure = false;
+    longer = false; unsure = false; warn = "";
+    if (mode === "end" && start && date > start) {
+      const r = clash(start, date);
+      if (r) { warn = clashMsg(r); justPicked = null; hover = null; render(); update(); return; }
+    }
     if (mode === "start" || !start || date < start) {
       start = date; if (end && end < start) end = null;
       if (end && same(end, start)) end = null;
@@ -1909,6 +1939,11 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
     $("rpEnd").classList.toggle("empty", !end);
     selEl.textContent = !start ? (unsure ? "No problem, we can work out dates together." : "Tap the day you’d like to start.")
       : end ? (longer ? `${n}+ days on the road together` : `${n} days on the road together`) : "1 day. Tap another day for a longer trip.";
+    if (warn) selEl.textContent = warn;
+    const bk = $("calBooked");
+    bk.hidden = !BOOKED_RANGES.length;
+    bk.lastChild.textContent = "Already booked with other guests: " + BOOKED_RANGES.map(rangeTxt).join(", ");
+    selEl.classList.toggle("warn", !!warn);
     $("calClear").hidden = !start;
     lenBox.querySelectorAll(".chip").forEach((c) => {
       const cn = +c.dataset.n;
@@ -1945,7 +1980,7 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
   });
   $("calPrev").addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); render(-1); });
   $("calNext").addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); render(1); });
-  $("calClear").addEventListener("click", () => { start = end = justPicked = hover = null; longer = false; mode = "start"; render(); update(); });
+  $("calClear").addEventListener("click", () => { start = end = justPicked = hover = null; warn = ""; longer = false; mode = "start"; render(); update(); });
   $("dateUnsure").addEventListener("click", () => {
     unsure = !unsure;
     if (unsure) { start = end = justPicked = hover = null; longer = false; mode = "start"; render(); }
