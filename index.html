@@ -279,6 +279,9 @@ footer{padding:2.25rem 0 calc(5.5rem + env(safe-area-inset-bottom,0px));font-siz
 @media (hover:hover){.day:hover:not(:disabled) .n{background:rgba(242,179,61,.35);scale:1.08}.day.sel-start:hover .n,.day.sel-end:hover .n{background:var(--marigold)}}
 .day:disabled{opacity:.25;cursor:default}
 .day.today .n{box-shadow:inset 0 0 0 1.5px var(--marigold)}
+.wz-step.cal .range-pick,.wz-step.cal .len{display:none}
+.wz-step.cal .unsure{margin-top:.9rem}
+.wz-step.cal .cal-head{margin-top:.4rem}
 .day.booked{opacity:1;cursor:not-allowed}
 .day.booked .n{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1.5px;background:repeating-linear-gradient(135deg,rgba(19,33,29,.07) 0 4px,transparent 4px 8px)}
 .cal-booked{display:flex;align-items:center;gap:.5rem;margin:.35rem 0 0;font-size:.85rem;font-weight:600;color:var(--muted)}
@@ -668,7 +671,8 @@ footer{padding:2.25rem 0 calc(5.5rem + env(safe-area-inset-bottom,0px));font-siz
 .wz-count{margin:.75rem 0 0;font-size:.82rem;font-weight:700;color:var(--muted)}
 .final .wizard p{color:var(--muted)}
 .wz-body{position:relative;margin-top:1rem}
-.wz-step{display:grid;gap:.85rem}
+.wz-step{display:grid;gap:.85rem;padding-block:0}
+.wizard{scroll-margin-top:5.5rem}
 .wz-step[hidden]{display:none!important}
 .unsure{display:inline-flex;align-items:center;gap:.45rem;justify-self:start;min-height:42px;padding:0 1rem;border-radius:999px;border:1.5px dashed #B9C0BC;background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:.9rem;cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
 .unsure:hover{border-color:var(--marigold)}
@@ -1188,13 +1192,13 @@ body{overflow-x:clip}
         <div class="wz-body" id="wzBody">
           <section class="wz-step cal" data-step="1">
             <h3 class="wz-q">When’s your trip?</h3>
-            <p class="wz-hint">Pick a trip length or tap your dates.</p>
+            <p class="wz-hint">Tap your first day, then your last day.</p>
           <div class="range-pick">
             <button type="button" class="rp" id="rpStart" aria-pressed="true"><span>First day</span><b id="rpStartVal">Choose</b></button>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             <button type="button" class="rp" id="rpEnd" aria-pressed="false"><span>Last day</span><b id="rpEndVal">Optional</b></button>
           </div>
-          <button type="button" class="unsure" id="dateUnsure" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/></svg>Not sure of dates yet</button>
+          
           <div class="len">
             <span class="len-lbl" id="lenLbl">Trip length</span>
             <div class="chips" id="lenChips" role="group" aria-labelledby="lenLbl"></div>
@@ -1211,6 +1215,7 @@ body{overflow-x:clip}
             <button type="button" class="cal-clear" id="calClear" hidden>Clear</button>
           </div>
           <p class="cal-booked" id="calBooked" hidden><i aria-hidden="true"></i><span></span></p>
+          <button type="button" class="unsure" id="dateUnsure" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01"/></svg>Not sure of dates yet</button>
           </section>
           <section class="wz-step" data-step="2" hidden>
             <h3 class="wz-q">Where are you staying?</h3>
@@ -1828,6 +1833,7 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
   const fmt = (d) => d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   const fmtShort = (d) => d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
   const fmtID = (d) => d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  const dm = (d) => d.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
   const nDays = () => start && end ? Math.round((end - start) / 864e5) + 1 : start ? 1 : 0;
 
   function render(dir = 0) {
@@ -1937,12 +1943,12 @@ if (pop && !reduceMotion && "IntersectionObserver" in window) {
     $("rpEndVal").textContent = end ? fmtShort(end) : start ? "Same day" : "Optional";
     $("rpStart").classList.toggle("empty", !start);
     $("rpEnd").classList.toggle("empty", !end);
-    selEl.textContent = !start ? (unsure ? "No problem, we can work out dates together." : "Tap the day you’d like to start.")
-      : end ? (longer ? `${n}+ days on the road together` : `${n} days on the road together`) : "1 day. Tap another day for a longer trip.";
+    selEl.textContent = !start ? (unsure ? "No problem, we can work out dates together." : "")
+      : end ? `${dm(start)} → ${dm(end)} · ${n} days` : `${dm(start)} · 1 day. Tap your last day for a longer trip.`;
     if (warn) selEl.textContent = warn;
     const bk = $("calBooked");
     bk.hidden = !BOOKED_RANGES.length;
-    bk.lastChild.textContent = "Already booked with other guests: " + BOOKED_RANGES.map(rangeTxt).join(", ");
+    bk.lastChild.textContent = "Already booked: " + BOOKED_RANGES.map(rangeTxt).join(", ");
     selEl.classList.toggle("warn", !!warn);
     $("calClear").hidden = !start;
     lenBox.querySelectorAll(".chip").forEach((c) => {
